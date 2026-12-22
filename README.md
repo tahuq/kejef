@@ -1,35 +1,18 @@
-# kejef
+# tesic
 
-Lint-style trailing summary checks for file paths, implemented in Python with zero dependencies.
+tesic is a Python utility that inspects email addresses and headers for message id issues and returns a precise exit code.
 
-Trailing summary checks for file paths (python, single file, no dependencies)
+tesic - message id for email addresses and headers, in Python
 
 
-## Documentation
+## Links
 
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about trailing summary
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/tahuq/kejef/releases) and [wiki](https://github.com/tahuq/kejef/wiki)
+- [Releases](https://github.com/gomyx/tesic/releases) and [wiki](https://github.com/gomyx/tesic/wiki)
 
-## The problem
-
-What goes wrong in practice: symlinks can make two different paths point to one file; and separately, case-insensitive file systems make Readme.md and README.md collide.
-
-## Setup
+## Running it
 
 ```sh
-pip install git+https://github.com/tahuq/kejef
-```
-
-Zero dependencies; requires Python 3.10 or newer.
-
-## Quick start
-
-```sh
-python -m kejef sample.path
+python -m tesic sample.email
 ```
 
 From code:
@@ -37,67 +20,83 @@ From code:
 ```python
 from main import run
 
-code = run(["--apply", "sample.path"])
+code = run(["--fail-fast", "sample.email"])
 raise SystemExit(code)
 ```
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+Exit codes: 0 clean, 1 findings, 2 unreadable input.
 
-## Command-line options
+## Motivation
+
+Background. A valid syntax says nothing about whether the mailbox exists. On top of that, header lines must be folded under 998 characters.
+
+## Getting it
+
+```sh
+pip install git+https://github.com/gomyx/tesic
+```
+
+Single file, standard library only. Works on Python 3.10 or newer.
+
+## What it catches
+
+- Display names with commas must be quoted.
+- Internationalized addresses need SMTPUTF8 support end to end.
+- The local part is case-sensitive by spec but almost never in practice.
+- Plus addressing (user+tag) is supported by many providers but not all.
+
+## Flags
 
 | Option | Effect |
 |---|---|
-| `--from-stdin` | take input on standard input |
-| `--first N` | check only the first N paths |
-| `--json` | emit a JSON array of findings |
+| `--limit N` | inspect at most N addresss |
+| `--write` | save a repaired copy as <input>.fixed |
+| `--silent` | suppress output; rely on the exit code |
+| `--format ndjson` | one JSON object per finding |
+| `--fail-fast` | stop at the first finding |
 
-## Checks
+## Known gaps
 
-- Reserved names like CON and NUL cannot be files on Windows.
-- Unicode file names may be stored in NFC or NFD depending on the OS.
-- Path length limits differ between systems and APIs.
+Speed is secondary to correct, repeatable results.
 
-## Common questions
+## Questions
 
-**CI friendly?**
-Yes; exit status plus optional JSON.
+**Is the ordering deterministic?**
+Findings are ordered by position, then by rule name.
 
-**Large inputs?**
-It reads paths incrementally, so memory use stays low.
-
-**Does it touch the original file paths?**
-Never. Fixes, if requested, go to a new file.
+**Will it modify my email addresses and headers?**
+No. `--write` creates a separate file and leaves the original alone.
 
 
-## Not supported
+## Helping out
 
-No automatic repair of broken paths; they are listed instead.
+If it mis-reports something, attach the input; that is all I need.
 
-## Reporting issues
+## Notes on email addresses and headers
 
-Pull requests should add a test that fails before the fix.
+A valid syntax says nothing about whether the mailbox exists. Header lines must be folded under 998 characters. Display names with commas must be quoted. Internationalized addresses need SMTPUTF8 support end to end. The local part is case-sensitive by spec but almost never in practice. Plus addressing (user+tag) is supported by many providers but not all.
 
-## Reference
-
-Symlinks can make two different paths point to one file. Case-insensitive file systems make Readme.md and README.md collide. Reserved names like CON and NUL cannot be files on Windows. Unicode file names may be stored in NFC or NFD depending on the OS. Path length limits differ between systems and APIs. Windows accepts both slashes but some APIs only one.
-
-## Example run
+## Sample output
 
 ```
-[WARN] kejef path=1 symlinks can make two different paths point to one file
-[OK] kejef path=2 case-insensitive file systems make Readme.md and README.md c
-[WARN] kejef path=3 reserved names like CON and NUL cannot be files on Windows
-[OK] kejef path=4 Unicode file names may be stored in NFC or NFD depending on 
+tesic [repair] address #1: a valid syntax says nothing about whether the mailbox exists
+tesic [pass] address #2: header lines must be folded under 998 characters
+tesic [pass] address #3: display names with commas must be quoted
+tesic [repair] address #4: internationalized addresses need SMTPUTF8 support end to end
+tesic [note] address #5: the local part is case-sensitive by spec but almost never in
+tesic [note] address #6: plus addressing (user+tag) is supported by many providers bu
+tesic [note] address #7: a valid syntax says nothing about whether the mailbox exists
+tesic [note] address #8: header lines must be folded under 998 characters
 ```
 
-## How it is tested
+## Tests
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
 
-## Principles
+## Choices made
 
-Fails closed; options open it up. Stable ordering of results. Results on stdout, errors on stderr.
+Output is ordered and reproducible. Strict by default, with flags to loosen. Findings go to stdout, diagnostics to stderr.
 
-## Releases
+## History
 
-- 0.1.0 published as a GitHub release.
+- v0.1.0: initial tagged release.
